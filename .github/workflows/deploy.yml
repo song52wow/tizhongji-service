@@ -55,20 +55,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
       - name: Deploy to server
         env:
           SERVER_HOST: ${{ vars.SERVER_HOST }}
           SERVER_USER: ${{ vars.SERVER_USER }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
           AUTH_SECRET: ${{ vars.AUTH_SECRET }}
-          WECHAT_APP_ID: ${{ vars.WECHAT_APP_ID }}
-          WECHAT_APP_SECRET: ${{ vars.WECHAT_APP_SECRET }}
+          WECHAT_APP_ID: ${{ vars.WECHAT_APP_ID || secrets.WECHAT_APP_ID }}
+          WECHAT_APP_SECRET: ${{ secrets.WECHAT_APP_SECRET || vars.WECHAT_APP_SECRET }}
           ALLOWED_ORIGINS: ${{ vars.ALLOWED_ORIGINS }}
           ACR_REGISTRY: ${{ env.ACR_REGISTRY }}
           IMAGE_NAME: ${{ env.IMAGE_NAME }}
         run: |
           echo "${{ secrets.SERVER_SSH_KEY }}" > /tmp/server_key
           chmod 600 /tmp/server_key
+
+          scp -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /tmp/server_key \
+            docker-compose.yml "${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/docker-compose.yml"
 
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -i /tmp/server_key ${SERVER_USER}@${SERVER_HOST} << ENDSSH
             set -e
@@ -93,4 +99,8 @@ jobs:
       - name: Health check
         run: |
           sleep 10
-          curl -s https://tizhongji.cisonc.site/health || echo "Health check skipped"
+          curl -sf https://tizhongji.cisonc.site/health | tee /tmp/health.json
+          if ! grep -q '"wechatLoginConfigured":true' /tmp/health.json; then
+            echo "::warning::wechatLoginConfigured is not true — check WECHAT_APP_ID / WECHAT_APP_SECRET in GitHub Variables and server .env"
+            cat /tmp/health.json
+          fi

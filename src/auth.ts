@@ -5,8 +5,17 @@ const AUTH_SECRET = process.env.AUTH_SECRET || 'dev-secret-change-in-production'
 function getTokenTtlSec(): number {
   return parseInt(process.env.TOKEN_TTL_SEC || '604800', 10);
 }
-const WECHAT_APP_ID = process.env.WECHAT_APP_ID || '';
-const WECHAT_APP_SECRET = process.env.WECHAT_APP_SECRET || '';
+function getWeChatConfig(): { appId: string; appSecret: string } {
+  return {
+    appId: (process.env.WECHAT_APP_ID || '').trim(),
+    appSecret: (process.env.WECHAT_APP_SECRET || '').trim(),
+  };
+}
+
+export function isWeChatLoginConfigured(): boolean {
+  const { appId, appSecret } = getWeChatConfig();
+  return Boolean(appId && appSecret);
+}
 
 const USER_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
@@ -105,13 +114,14 @@ interface WeChatSessionError {
 export async function wechatCode2Session(
   code: string
 ): Promise<{ ok: true; session: WeChatSessionResult } | { ok: false; error: string; statusCode: number }> {
-  if (!WECHAT_APP_ID || !WECHAT_APP_SECRET) {
+  const { appId, appSecret } = getWeChatConfig();
+  if (!appId || !appSecret) {
     return { ok: false, error: '微信登录未配置', statusCode: 503 };
   }
   const url =
     'https://api.weixin.qq.com/sns/jscode2session' +
-    `?appid=${encodeURIComponent(WECHAT_APP_ID)}` +
-    `&secret=${encodeURIComponent(WECHAT_APP_SECRET)}` +
+    `?appid=${encodeURIComponent(appId)}` +
+    `&secret=${encodeURIComponent(appSecret)}` +
     `&js_code=${encodeURIComponent(code)}` +
     '&grant_type=authorization_code';
 

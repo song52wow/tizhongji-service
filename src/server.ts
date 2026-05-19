@@ -12,6 +12,7 @@ import { logger } from './logger';
 import {
   createAccessToken,
   getAuthenticatedUserId,
+  isWeChatLoginConfigured,
   sanitizeWeChatUserId,
   wechatCode2Session,
 } from './auth';
@@ -161,6 +162,7 @@ const server = http.createServer(async (req: IncomingMessage, res: ServerRespons
       timestamp: new Date().toISOString(),
       uptime: Math.round((Date.now() - START_TIME) / 1000),
       version: '1.0.0',
+      wechatLoginConfigured: isWeChatLoginConfigured(),
       durationMs,
     }));
     return;
