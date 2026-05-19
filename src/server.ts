@@ -2,7 +2,6 @@
 import fs from 'fs';
 import path from 'path';
 import http, { IncomingMessage, ServerResponse } from 'http';
-import crypto from 'crypto';
 import './db'; // Ensure .env is loaded and DB is initialized before other modules
 import { upsertWeightRecord, listWeightRecords, getWeightRecordById, deleteWeightRecord, calculateWeightStats } from './weight-record';
 import { createNotification, listNotifications, markAsRead, markAllAsRead, deleteNotification, getNotificationById } from './notification';
@@ -10,6 +9,12 @@ import { createReminder, listReminders, updateReminder, deleteReminder } from '.
 import { generateInvitationCode, redeemInvitationCode, listInvitationCodes } from './invitation';
 import { recordActivity, getAchievementStats } from './achievement';
 import { logger } from './logger';
+import {
+  createAccessToken,
+  getAuthenticatedUserId,
+  sanitizeWeChatUserId,
+  wechatCode2Session,
+} from './auth';
 import type { CreateWeightRecordInput, WeightRecordQuery, CreateNotificationInput, NotificationListQuery, CreateReminderInput, RedeemInvitationInput } from './types';
 
 const envPath = path.join(__dirname, '..', '.env');
@@ -26,7 +31,6 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const AUTH_SECRET = process.env.AUTH_SECRET || 'dev-secret-change-in-production';
 const MAX_BODY_SIZE = 1024 * 100;
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const START_TIME = Date.now();
@@ -76,19 +80,6 @@ function parseBody<T>(req: http.IncomingMessage, maxSize = MAX_BODY_SIZE): Promi
     });
     req.on('error', reject);
   });
-}
-
-function getAuthenticatedUserId(req: http.IncomingMessage): string | null {
-  const userId = req.headers['x-user-id'];
-  const signature = req.headers['x-user-signature'];
-  if (typeof userId !== 'string' || typeof signature !== 'string') return null;
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(userId)) return null;
-  try {
-    const expected = crypto.createHmac('sha256', AUTH_SECRET).update(userId).digest('hex');
-    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected)) ? userId : null;
-  } catch {
-    return null;
-  }
 }
 
 const ALLOWED_ORIGINS = new Set(
@@ -149,7 +140,10 @@ const server = http.createServer(async (req: IncomingMessage, res: ServerRespons
     res.setHeader('Access-Control-Allow-Origin', origin);
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Id, X-User-Signature');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'Content-Type, Authorization, X-User-Id, X-User-Signature'
+  );
   res.setHeader('Access-Control-Max-Age', '86400');
 
   if (req.method === 'OPTIONS') {
@@ -180,6 +174,50 @@ const server = http.createServer(async (req: IncomingMessage, res: ServerRespons
     return;
   }
 
+  const { path } = getPathSegments(req.url || '');
+
+  if (path[0] === 'auth' && path[1] === 'wechat' && path.length === 2 && req.method === 'POST') {
+    try {
+      const body = await parseBody<{ code?: string }>(req, 4096);
+      const code = body?.code;
+      if (typeof code !== 'string' || !code.trim()) {
+        sendError(res, 400, '缺少微信登录 code');
+        requestLogger(req, null, 400, Date.now() - startMs);
+        return;
+      }
+      const wxResult = await wechatCode2Session(code.trim());
+      if (!wxResult.ok) {
+        sendError(res, wxResult.statusCode, wxResult.error);
+        requestLogger(req, null, wxResult.statusCode, Date.now() - startMs);
+        return;
+      }
+      const userId = sanitizeWeChatUserId(wxResult.session.openid);
+      if (!userId) {
+        sendError(res, 500, '微信用户标识无效');
+        requestLogger(req, null, 500, Date.now() - startMs);
+        return;
+      }
+      const token = createAccessToken(userId);
+      jsonResponse(res, 200, {
+        success: true,
+        data: {
+          token,
+          userId,
+          expiresIn: parseInt(process.env.TOKEN_TTL_SEC || '604800', 10),
+        },
+      });
+      requestLogger(req, userId, 200, Date.now() - startMs);
+    } catch (e: any) {
+      if (e.message === 'Request body too large') {
+        sendError(res, 413, '请求体过大');
+      } else {
+        sendError(res, 400, '请求格式错误');
+      }
+      requestLogger(req, null, 400, Date.now() - startMs);
+    }
+    return;
+  }
+
   const userId = getAuthenticatedUserId(req);
   if (!userId) {
     sendError(res, 401, '未认证或签名无效');
@@ -187,7 +225,7 @@ const server = http.createServer(async (req: IncomingMessage, res: ServerRespons
   }
 
   try {
-    const { path, query } = getPathSegments(req.url || '');
+    const { query } = getPathSegments(req.url || '');
 
     // ============ Weight Record API ============
 

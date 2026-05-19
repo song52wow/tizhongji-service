@@ -76,6 +76,15 @@ function authHeaders(userId: string): Record<string, string> {
   };
 }
 
+const { createAccessToken } = require('../src/auth');
+
+function bearerHeaders(userId: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${createAccessToken(userId)}`,
+    'Content-Type': 'application/json',
+  };
+}
+
 // ---- Server lifecycle ----
 // Server is already listening from the require() above (NODE_ENV=test uses port 0)
 // We just need to capture the port it picked.
@@ -163,6 +172,22 @@ describe('SRV-AUTH-002: Invalid HMAC signature returns 401', () => {
   test('Correct userId with wrong signature', async () => {
     const res = await httpReq('GET', '/weight-records', {
       headers: { 'x-user-id': 'user-001', 'x-user-signature': makeSignature('wrong-user') },
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('SRV-AUTH-JWT: Bearer token auth', () => {
+  test('Valid JWT is accepted', async () => {
+    const res = await httpReq('GET', '/weight-records', {
+      headers: bearerHeaders('jwt-user-001'),
+    });
+    expect(res.statusCode).toBe(200);
+  });
+
+  test('Invalid Bearer token returns 401', async () => {
+    const res = await httpReq('GET', '/weight-records', {
+      headers: { Authorization: 'Bearer invalid.token.here', 'Content-Type': 'application/json' },
     });
     expect(res.statusCode).toBe(401);
   });
