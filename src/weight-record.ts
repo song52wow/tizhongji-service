@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { getTodayInAppTimezone } from './date-utils';
 import { getDb } from './db';
 import type {
   DailyWeightRecord,
@@ -17,17 +18,6 @@ const MAX_NOTE_LENGTH = 200;
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_PERIODS: WeightPeriod[] = ['morning', 'evening'];
-
-function getLocalDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function getToday(): string {
-  return getLocalDateString(new Date());
-}
 
 function isValidDateFormat(dateStr: string): boolean {
   if (!DATE_REGEX.test(dateStr)) return false;
@@ -72,7 +62,7 @@ function validateInput(input: CreateWeightRecordInput): ErrorResponse | null {
   if (input.weight < MIN_WEIGHT || input.weight > MAX_WEIGHT) {
     return { success: false, error: `体重需在 ${MIN_WEIGHT}~${MAX_WEIGHT} kg 范围内`, statusCode: 400 };
   }
-  const today = getToday();
+  const today = getTodayInAppTimezone();
   if (input.date > today) {
     return { success: false, error: '日期不能超过当前日期', statusCode: 400 };
   }

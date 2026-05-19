@@ -10,6 +10,7 @@ services:
     env_file:
       - .env
     environment:
+      - TZ=Asia/Shanghai
       - NODE_ENV=production
       - PORT=3000
       - LOG_LEVEL=${LOG_LEVEL:-info}

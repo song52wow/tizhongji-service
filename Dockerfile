@@ -35,6 +35,7 @@ ENV NODE_ENV=production
 ENV PORT=3000
 ENV DB_PATH=/app/data/notifications.db
 ENV LOG_LEVEL=info
+ENV TZ=Asia/Shanghai
 
 # Expose port
 EXPOSE 3000

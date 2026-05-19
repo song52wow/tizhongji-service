@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { addDaysToDateString, getTodayInAppTimezone } from './date-utils';
 import { getDb } from './db';
 import type { UserActivity, ActivityType, AchievementStats, ErrorResponse } from './types';
 
@@ -93,9 +94,8 @@ export function getAchievementStats(userId: string): AchievementStats | ErrorRes
 
   if (dateRows.length > 0) {
     // Calculate consecutive days
-    const today = new Date();
-    const todayStr = toDateString(today);
-    const yesterdayStr = toDateString(new Date(today.getTime() - 86400000));
+    const todayStr = getTodayInAppTimezone();
+    const yesterdayStr = addDaysToDateString(todayStr, -1);
 
     // Check if the most recent record is today or yesterday (for current streak)
     const mostRecentDate = dateRows[0].date;
@@ -138,11 +138,4 @@ export function getAchievementStats(userId: string): AchievementStats | ErrorRes
     longestStreak,
     totalRecords,
   };
-}
-
-function toDateString(d: Date): string {
-  const y = d.getFullYear();
-  const m = d.getMonth() + 1;
-  const day = d.getDate();
-  return `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }

@@ -16,6 +16,7 @@ import {
   calculateWeightStats,
 } from '../src/weight-record';
 import { resetDb } from '../src/db';
+import { formatDateInAppTimezone } from '../src/date-utils';
 
 const AUTH_SECRET = 'test-secret';
 
@@ -404,12 +405,31 @@ describe('V2-005: 边界条件', () => {
   });
 
   test('日期校验：今天可以通过', () => {
-    const today = (() => {
-      const d = new Date();
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    })();
+    const today = formatDateInAppTimezone(new Date());
     const result = upsertWeightRecord({ userId: 'user-001', date: today, period: 'morning', weight: 65.0 }) as { id: string };
     expect(result).toHaveProperty('id');
+  });
+
+  test('日期校验：中国今天可通过（即使进程 TZ 为 UTC）', () => {
+    const prevTz = process.env.TZ;
+    process.env.TZ = 'UTC';
+    try {
+      const chinaToday = formatDateInAppTimezone(new Date('2026-05-19T20:00:00.000Z'));
+      expect(chinaToday).toBe('2026-05-20');
+      const result = upsertWeightRecord({
+        userId: 'user-001',
+        date: chinaToday,
+        period: 'morning',
+        weight: 65.0,
+      }) as { id: string };
+      expect(result).toHaveProperty('id');
+    } finally {
+      if (prevTz === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = prevTz;
+      }
+    }
   });
 
   test('NaN 体重被拒绝', () => {
