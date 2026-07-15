@@ -19,6 +19,7 @@ function setupTestDb(): Database.Database {
       date TEXT NOT NULL,
       period TEXT NOT NULL CHECK(period IN ('morning', 'evening')),
       weight REAL NOT NULL,
+      body_fat REAL,
       note TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,

@@ -116,7 +116,30 @@ export function initSchema(database: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_user_activities_user_date ON user_activities(user_id, date);
     CREATE INDEX IF NOT EXISTS idx_user_activities_type ON user_activities(user_id, activity_type);
+
+    CREATE TABLE IF NOT EXISTS user_profiles (
+      user_id TEXT PRIMARY KEY,
+      height REAL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
   `);
+
+  runMigrations(database);
+}
+
+/**
+ * 幂等迁移：为已存在的旧表补充新列。
+ * 使用 PRAGMA table_info 检查列是否存在，避免重复 ALTER 报错。
+ */
+function runMigrations(database: Database.Database): void {
+  const columns = database
+    .prepare('PRAGMA table_info(weight_records)')
+    .all() as Array<{ name: string }>;
+  const hasBodyFat = columns.some((c) => c.name === 'body_fat');
+  if (!hasBodyFat) {
+    database.exec('ALTER TABLE weight_records ADD COLUMN body_fat REAL');
+  }
 }
 
 export function closeDb(): void {

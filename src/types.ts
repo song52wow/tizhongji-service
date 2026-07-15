@@ -59,6 +59,7 @@ export interface DailyWeightRecord {
   date: string;
   period: WeightPeriod;
   weight: number;
+  bodyFat?: number;
   note?: string;
   createdAt: string;
   updatedAt: string;
@@ -73,6 +74,7 @@ export interface CreateWeightRecordInput {
   date: string;
   period: WeightPeriod;
   weight: number;
+  bodyFat?: number;
   note?: string;
 }
 
@@ -151,4 +153,14 @@ export interface AchievementStats {
   currentStreak: number;
   longestStreak: number;
   totalRecords: number;
+}
+
+// ============ User Profile Types ============
+
+export interface UserProfile {
+  height: number | null; // cm
+}
+
+export interface UpdateProfileInput {
+  height?: number | null;
 }
