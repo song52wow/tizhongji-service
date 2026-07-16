@@ -40,6 +40,7 @@ testDb.exec(`
     date TEXT NOT NULL,
     period TEXT NOT NULL CHECK(period IN ('morning', 'evening')),
     weight REAL NOT NULL,
+    body_fat REAL,
     note TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
@@ -47,6 +48,13 @@ testDb.exec(`
   );
   CREATE INDEX idx_weight_records_user_date ON weight_records(user_id, date);
   CREATE INDEX idx_weight_records_user_period ON weight_records(user_id, period);
+
+  CREATE TABLE user_profiles (
+    user_id TEXT PRIMARY KEY,
+    height REAL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `);
 
 // ---- Jest mock for db module (hoisted to top of file) ----
@@ -115,6 +123,7 @@ afterAll(async () => {
 afterEach(() => {
   testDb.exec('DELETE FROM notifications');
   testDb.exec('DELETE FROM weight_records');
+  testDb.exec('DELETE FROM user_profiles');
 });
 
 // ---- HTTP request helper ----
@@ -732,5 +741,65 @@ describe('SRV-ERR-004: Upsert — same user/date/period updates (not duplicates)
     const listData = JSON.parse(listRes.body);
     const morning = listData.items.filter((r: any) => r.period === 'morning');
     expect(morning.length).toBe(1);
+  });
+});
+
+describe('SRV-PROFILE: /profile endpoints', () => {
+  test('GET /profile returns height null when unset', async () => {
+    const res = await httpReq('GET', '/profile', { headers: authHeaders('user-p1') });
+    expect(res.statusCode).toBe(200);
+    const data = JSON.parse(res.body);
+    expect(data.success).toBe(true);
+    expect(data.data.height).toBeNull();
+  });
+
+  test('PUT /profile then GET returns saved height', async () => {
+    const putRes = await httpReq('PUT', '/profile', {
+      headers: authHeaders('user-p1'),
+      body: JSON.stringify({ height: 175 }),
+    });
+    expect(putRes.statusCode).toBe(200);
+    expect(JSON.parse(putRes.body).data.height).toBe(175);
+
+    const getRes = await httpReq('GET', '/profile', { headers: authHeaders('user-p1') });
+    expect(JSON.parse(getRes.body).data.height).toBe(175);
+  });
+
+  test('PUT /profile rejects out-of-range height', async () => {
+    const res = await httpReq('PUT', '/profile', {
+      headers: authHeaders('user-p1'),
+      body: JSON.stringify({ height: 300 }),
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  test('profiles are isolated per user', async () => {
+    await httpReq('PUT', '/profile', { headers: authHeaders('user-p1'), body: JSON.stringify({ height: 175 }) });
+    const res = await httpReq('GET', '/profile', { headers: authHeaders('user-p2') });
+    expect(JSON.parse(res.body).data.height).toBeNull();
+  });
+});
+
+describe('SRV-BODYFAT: weight records with bodyFat', () => {
+  test('POST with bodyFat is persisted and returned in list', async () => {
+    const res = await httpReq('POST', '/weight-records', {
+      headers: authHeaders('user-bf'),
+      body: JSON.stringify({ date: '2026-04-25', period: 'morning', weight: 65.0, bodyFat: 22.5 }),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).bodyFat).toBe(22.5);
+
+    const listRes = await httpReq('GET', '/weight-records?startDate=2026-04-25&endDate=2026-04-25', {
+      headers: authHeaders('user-bf'),
+    });
+    expect(JSON.parse(listRes.body).items[0].bodyFat).toBe(22.5);
+  });
+
+  test('POST rejects out-of-range bodyFat', async () => {
+    const res = await httpReq('POST', '/weight-records', {
+      headers: authHeaders('user-bf'),
+      body: JSON.stringify({ date: '2026-04-25', period: 'morning', weight: 65.0, bodyFat: 90 }),
+    });
+    expect(res.statusCode).toBe(400);
   });
 });

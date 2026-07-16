@@ -15,6 +15,8 @@ import type {
 const MIN_WEIGHT = 20.0;
 const MAX_WEIGHT = 300.0;
 const MAX_NOTE_LENGTH = 200;
+const MIN_BODY_FAT = 0.0;
+const MAX_BODY_FAT = 75.0;
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const VALID_PERIODS: WeightPeriod[] = ['morning', 'evening'];
@@ -46,6 +48,7 @@ function toDailyWeightRecord(row: Record<string, unknown>): DailyWeightRecord {
     date: row['date'] as string,
     period: row['period'] as WeightPeriod,
     weight: row['weight'] as number,
+    bodyFat: (row['body_fat'] as number | null) ?? undefined,
     note: (row['note'] as string | null) ?? undefined,
     createdAt: row['created_at'] as string,
     updatedAt: row['updated_at'] as string,
@@ -61,6 +64,14 @@ function validateInput(input: CreateWeightRecordInput): ErrorResponse | null {
   }
   if (input.weight < MIN_WEIGHT || input.weight > MAX_WEIGHT) {
     return { success: false, error: `体重需在 ${MIN_WEIGHT}~${MAX_WEIGHT} kg 范围内`, statusCode: 400 };
+  }
+  if (input.bodyFat !== undefined && input.bodyFat !== null) {
+    if (typeof input.bodyFat !== 'number' || !Number.isFinite(input.bodyFat)) {
+      return { success: false, error: '体脂率值无效', statusCode: 400 };
+    }
+    if (input.bodyFat <= MIN_BODY_FAT || input.bodyFat > MAX_BODY_FAT) {
+      return { success: false, error: `体脂率需在 0~${MAX_BODY_FAT}% 范围内`, statusCode: 400 };
+    }
   }
   const today = getTodayInAppTimezone();
   if (input.date > today) {
@@ -101,6 +112,7 @@ export function upsertWeightRecord(input: CreateWeightRecordInput): DailyWeightR
 
   const db = getDb();
   const now = new Date().toISOString();
+  const bodyFat = input.bodyFat === undefined || input.bodyFat === null ? null : input.bodyFat;
 
   const existing = db.prepare(
     'SELECT * FROM weight_records WHERE user_id = ? AND date = ? AND period = ?'
@@ -108,16 +120,16 @@ export function upsertWeightRecord(input: CreateWeightRecordInput): DailyWeightR
 
   if (existing) {
     const updateStmt = db.prepare(`
-      UPDATE weight_records SET weight = ?, note = ?, updated_at = ? WHERE id = ?
+      UPDATE weight_records SET weight = ?, body_fat = ?, note = ?, updated_at = ? WHERE id = ?
     `);
-    updateStmt.run(input.weight, input.note?.trim() ?? null, now, existing['id']);
+    updateStmt.run(input.weight, bodyFat, input.note?.trim() ?? null, now, existing['id']);
     const updated = db.prepare('SELECT * FROM weight_records WHERE id = ?').get(existing['id']) as Record<string, unknown>;
     return toDailyWeightRecord(updated);
   } else {
     const id = uuidv4();
     const insertStmt = db.prepare(`
-      INSERT INTO weight_records (id, user_id, date, period, weight, note, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO weight_records (id, user_id, date, period, weight, body_fat, note, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     insertStmt.run(
       id,
@@ -125,6 +137,7 @@ export function upsertWeightRecord(input: CreateWeightRecordInput): DailyWeightR
       input.date,
       input.period,
       input.weight,
+      bodyFat,
       input.note?.trim() ?? null,
       now,
       now

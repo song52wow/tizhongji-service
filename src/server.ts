@@ -8,6 +8,7 @@ import { createNotification, listNotifications, markAsRead, markAllAsRead, delet
 import { createReminder, listReminders, updateReminder, deleteReminder } from './reminder';
 import { generateInvitationCode, redeemInvitationCode, listInvitationCodes } from './invitation';
 import { recordActivity, getAchievementStats } from './achievement';
+import { getProfile, upsertProfile } from './profile';
 import { logger } from './logger';
 import {
   createAccessToken,
@@ -480,6 +481,33 @@ const server = http.createServer(async (req: IncomingMessage, res: ServerRespons
       const result = getAchievementStats(userId);
       if (typeof result === 'object' && 'success' in result && !result.success) {
         jsonResponse(res, (result as any).statusCode, { success: false, error: (result as any).error });
+        requestLogger(req, userId, (result as any).statusCode, Date.now() - startMs);
+      } else {
+        jsonResponse(res, 200, { success: true, data: result });
+        requestLogger(req, userId, 200, Date.now() - startMs);
+      }
+      return;
+    }
+
+    // ============ User Profile API ============
+
+    if (path[0] === 'profile' && path.length === 1 && req.method === 'GET') {
+      const result = getProfile(userId);
+      if (typeof result === 'object' && 'success' in result && !result.success) {
+        jsonResponse(res, (result as any).statusCode, result);
+        requestLogger(req, userId, (result as any).statusCode, Date.now() - startMs);
+      } else {
+        jsonResponse(res, 200, { success: true, data: result });
+        requestLogger(req, userId, 200, Date.now() - startMs);
+      }
+      return;
+    }
+
+    if (path[0] === 'profile' && path.length === 1 && req.method === 'PUT') {
+      const input = await parseBody<{ height?: number | null }>(req);
+      const result = upsertProfile(userId, input || {});
+      if (typeof result === 'object' && 'success' in result && !result.success) {
+        jsonResponse(res, (result as any).statusCode, result);
         requestLogger(req, userId, (result as any).statusCode, Date.now() - startMs);
       } else {
         jsonResponse(res, 200, { success: true, data: result });
